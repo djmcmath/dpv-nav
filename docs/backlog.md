@@ -370,6 +370,21 @@ Real, small, not urgent. Good candidates when something above is blocked on hard
   from the AHRS quaternion. Small, but it's the file someone copies from — the real
   extraction already exists in the orientation code.
 
+- [ ] **Nav half of the sonar link**
+
+  The sonar wants heading and motion state to gate a stationary average, and its range
+  belongs on the nav display rather than a second screen at depth. The sonar already
+  reserves GPIO 7/8 for a wired UART to this unit. The nav half is a spare UART, a port, and
+  reusing the nav↔display link's framing and heartbeat rather than inventing a second one —
+  that link's silent failure on a bad GPIO26/A0 joint is the reason this needs link health
+  surfaced on both ends.
+
+  Blocked on the transport decision, which is Rev B's call and lives with the rest of the
+  reasoning (including why Bluetooth through 30 cm of seawater doesn't work) in
+  [`sonar/backlog.md`](../../sonar/backlog.md) under "Nav link". Separately, and not blocked
+  on any of it: cal and log sync between the two units is surface-only, where the WiFi both
+  units already run works fine.
+
 ---
 
 ## Settled — do not re-open

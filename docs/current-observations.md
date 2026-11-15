@@ -53,6 +53,65 @@ place per dive confounds them permanently and the dive is nearly worthless for t
 
 ---
 
+## Measurement protocol for a current-sensitive site
+
+Written after 2026-11-13, where the shallow measurements were defeated by surge and the
+interesting current was found only afterwards, in the log.
+
+### Instrument reality: what can actually measure what
+
+| Method | Resolves down to | Notes |
+|---|---|---|
+| **GPS free drift, 3 min** | **0.03 kt** (0.013 m/s) | best tool available, topside only |
+| GPS free drift, 5 min | 0.02 kt (0.008 m/s) | |
+| Flow sensor, scooter grounded | **0.19 kt** (0.10 m/s) | hard floor — see below |
+| Timed visual drift, 1 m baseline | ~0.1 kt | needs a fixed reference; surge defeats it |
+
+**The flow sensor has a hard dead band below 0.100 m/s.** In the 11/13 log, 52% of
+flow-sourced samples read exactly 0.000 and there is **not one sample** anywhere between
+0.001 and 0.0999 m/s. The 6 m/min motor-cal gate is applied to the logged speed too.
+Consequence: **a flow reading of 0.000 means "below 0.19 kt", not "zero"** — record it as an
+upper bound. The flow sensor cannot see the deep slack (0.010 m/s) at all, and only just
+resolves a 0.35 kt layer.
+
+**GPS scatter is 1.2 m** (1σ, 2-D, at 8 sats / hdop 1.2, measured from a stationary surface
+window on 11/13). That is what makes a short free drift so much better than everything else:
+displacement grows with time while noise doesn't.
+
+### Topside, before the dive and again at the end
+
+1. **Free-drift GPS measurement, 3-5 minutes.** Unit logging, at the surface, **genuinely
+   free** — feet off the bottom, not holding the boat, not finning. This is the single best
+   current measurement available and it needs no new hardware. It must be a real free drift:
+   standing in the shallows measures nothing, and on 11/13 it is unclear whether the long
+   pre-descent surface window was a drift or a stand, which is exactly why that data can't be
+   used.
+2. **Wind** — direction and rough strength. Missing on 11/13 and it was the datum most wanted.
+3. **Visual surface current** from flotsam, with a direction. Crude, free, and worth having as
+   a cross-check — on 11/13 logs appeared to drift south while the measured subsurface set was
+   ~100° T, and that disagreement is still unexplained.
+4. **Sea state and surge.**
+
+### In the water
+
+1. **Ground the scooter** so surge cannot move it. Pick sand or barren substrate, not reef
+   biota. Surge is what defeated both shallow attempts on 11/13.
+2. **Read the flow sensor** against that fixed reference. Valid only at or above 0.19 kt.
+3. **For direction**, rotate the grounded scooter and find the heading of maximum reading —
+   that axis is the flow axis.
+4. **Below 0.19 kt the unit is blind**, so fall back to a timed visual drift over a known
+   baseline (the scooter's own length is a usable ruler: 1 m in 20 s = 0.05 m/s).
+5. **Record depth and time-to-the-minute for every measurement.** Depth is the variable that
+   mattered most on 11/13 and was nearly absent from the notes.
+
+### Dive design, if the dive is meant to diagnose
+
+- **True reciprocal transit legs.** 11/13's were 22° off, which made the current and a
+  speed-scale error mathematically inseparable.
+- **A constant-depth leg at ~5 m and another at ~15 m.** A descent/ascent profile cannot
+  resolve layer thickness; 11/13 left it constrained only to somewhere between 6 and 14 m.
+- **Transit deep** when DR accuracy matters more than diagnosis.
+
 ## 2026-11-13 — Alki Fishing Reef
 
 | | |

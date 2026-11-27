@@ -111,6 +111,38 @@ Silent loss. The diver gets no error, just bad data later.
 
 Nothing is lost, but something is unverified, unvalidated, or invisible when it goes stale.
 
+- [ ] **DR treats flow speed as horizontal speed**
+
+  `nav::updateDR()` integrates `speed × sin/cos(heading)` with no `cos(pitch)`. The flow
+  sensor measures speed along the scooter's axis, so every descent, climb and nose-up trim
+  is counted as horizontal distance. On 2026-11-21 (mean |pitch| 7.6° while cruising) that
+  was 1.2% of distance, 15 m of a 72 m closure error. Small but always the same sign, and
+  it gets worse on steep profiles.
+
+  **A bare `cos(pitch)` is the wrong fix.** It's right when the scooter travels along its
+  axis (descent, climb), but wrong when the diver flies level with the nose trimmed up or
+  down to offset buoyancy. Then the water comes in at an angle, the meter reads only the
+  axial component (`v_h·cosθ`), and the true horizontal speed is *higher* than the meter
+  says. Pitch alone can't tell the two cases apart. Depth rate can. With θ the meter axis's
+  pitch (nose-up +) and ḋ the depth rate (descending +):
+
+      v_axis = v_h·cosθ − ḋ·sinθ   →   v_h = (v_axis + ḋ·sinθ) / cosθ
+
+  This reduces to `v·cosθ` for travel along the axis and to `v_axis / cosθ` for level
+  flight. At 10° the two cases differ by about 3%: 1.5% low versus 1.5% high, opposite
+  signs. ḋ noise is scaled down by sinθ (0.17 at 10°), so a ~1 s smoothed depth rate is
+  plenty. With no depth sensor, fall back to `cosθ`: steep pitch is almost always
+  along-axis travel.
+
+  *Check before fixing:* θ must be the meter axis's angle, i.e. IMU pitch minus a fixed
+  mount offset measured once with the scooter level. Do **not** subtract the cruising trim:
+  that's the level-flight signal this correction exists to use. Apply it inside DR only and
+  keep logged `speed_ms` as raw meter speed. Speed cal k is fitted against that column, so
+  changing what it means would silently shift every k in history. *Validate offline first:*
+  bin logs already carry `pitch_deg` and depth, so try the correction in
+  track-processor DR on a few GPS-closed dives (10-30, 11-08) and check it shrinks closure
+  error before touching firmware.
+
 - [ ] **OTA bootloader rollback has never been tested**
 
   The full display + nav OTA path is built and bench-verified to 0.7.4, and a network drop

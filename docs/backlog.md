@@ -576,6 +576,24 @@ Real, small, not urgent. Good candidates when something above is blocked on hard
   on any of it: cal and log sync between the two units is surface-only, where the WiFi both
   units already run works fine.
 
+- [ ] **Speed cal assumes the flow meter is linear**
+
+  *Low priority.* `speed_cal` stores one k (Hz per L/min), so the firmware treats pulse
+  rate as proportional to speed across the whole range. Nothing has measured whether
+  that's true, and turbine meters typically under-read near stall. The 2026-12 bench
+  ratio test ([flowmeter-ratio-firmware.md](flowmeter-ratio-firmware.md),
+  `tools/flow_ratio/`) records `ratio` vs `old_hz_avg` across the range, and is the first
+  data on this. For the meter swap it is used assuming linearity, as a single ratio near
+  cruise. Once that data is in, decide whether a frequency-dependent k is worth building.
+
+  *First data, 2026-12-02 (new/old ratio):* flat at ~0.87 from 14 to 29 Hz on the old meter,
+  dropping to 0.80 at 50 Hz (~1.85 m/s, above operating speed). So linear enough over the
+  range that matters. Below 14 Hz is unmeasured (a faucet won't hold that flow), and that's
+  where a stall would show. A ratio can't say which meter bends; a bucket test would.
+  Note the test runs both meters at equal volume flow in series, which the tube's
+  ram-driven intake doesn't, so the curve shows meter non-linearity, not the whole
+  in-water response.
+
 ---
 
 ## Settled — do not re-open

@@ -142,6 +142,30 @@ Silent loss. The diver gets no error, just bad data later.
   behind `POST /api/cal/retry-upload`. Retry orphaned cal CSVs on network join the way
   `log_sync` already does for dive logs.
 
+- [ ] **A full LittleFS turns a finished cal into a 0-byte CSV, and the upload blames the network**
+
+  Hit 2026-12-04: baseline collected all 2160 samples, `/mag_baseline_samples.csv` came out
+  0 B, cloud upload failed from the unit and from tern.local. Cause: uncleared MID/HIGH logs
+  had filled the 768 KiB partition. `magBinCalDumpCSV()` (`imu.cpp`) never checks a write's
+  result, so the open succeeds, every row is dropped, the close commits nothing, and the
+  serial line still says "Wrote 2160 samples". The sample buffer is freed right after the
+  dump, so the cal is unrecoverable: re-collect. A baseline CSV is ~180 KB;
+  `cleanupOldLogs()` only guarantees 32 KiB, at boot. The OFFLINE screen's "samples are on
+  the unit" is false in this case too. Three checks, independent of each other:
+
+  - **Check the dump.** Count bytes written in `magBinCalDumpCSV()`, compare to what was
+    asked for, and on a short write tell the diver "storage full" instead of uploading.
+  - **Preflight before collecting.** Before a cal starts, require ~200 KB free (worst-case
+    2160-row CSV plus margin). Free it by deleting already-uploaded logs first
+    (`log_sync::isUploaded`), or refuse to start with a clear message. Ten minutes of
+    tumbling into a file that can't be saved is the real loss.
+  - **Refuse a 0-byte or truncated CSV at upload.** `postUploadOnce()` (`cloud_client.cpp`)
+    should reject `len == 0` (or no rows past the header) with a storage error, not send it
+    and let the result read as a network failure.
+
+  Sibling of the Tier 4 "Nothing frees space for a log once it is open". Same unchecked
+  writes, but here the loss is a whole cal session, not a few rows.
+
 - [ ] **Thermal compensation has never been tested on the cold side**
 
   Every heat test warmed from 19–22 °C and the fit covers 21–61 °C die temperature. A dive

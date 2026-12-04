@@ -32,4 +32,9 @@ float getSpeed_ms();
 // Pulse count since last update — useful for debug
 uint32_t getLastPulseCount();
 
+// Edges dropped by the edge-spacing filter (FLOW_MIN_EDGE_GAP_US) since the last
+// update, and since boot. A healthy sensor reads zero; nonzero means chatter on FLOW_IN.
+uint32_t getLastRejectedCount();
+uint32_t getTotalRejectedCount();
+
 }  // namespace flow

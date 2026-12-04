@@ -105,6 +105,112 @@ Silent loss. The diver gets no error, just bad data later.
   die temperature under even cooling, or came partly from parts near the sensor heating
   locally under a gun. See `docs/mag-temperature-compensation.md`, open items 1–2.
 
+- [ ] **A failing flow sensor drives the EP anywhere it likes, and nothing stops or flags it**
+
+  2026-11-21, Alki: two-thirds of a good dive, then the displayed range to N2 read 38 km and
+  speed read nonsense. The log (`20261121-00{1,2,3}.bin`) shows the flow sensor failing in
+  **two modes**:
+
+  - **Bursts.** Flow speed jumps from a real 0-0.9 m/s to 24-65 m/s (65.534 is the log's
+    uint16 ceiling, so the true rate was higher), i.e. **kHz of spurious edges** on a sensor
+    that makes ~24 Hz at cruise. The first was a single ~1 s burst at 12:58:58, at max depth
+    (27.8 m) right after a 60° pitch-up, worth **190 m of fake DR**. From 13:19:56 they
+    recurred every minute or so for 40 minutes, **starting from a stopped impeller**, and
+    **in air on the beach** at 14:00:48. That rules out anything hydrodynamic.
+  - **Dead.** 13:38-13:51 flow read exactly zero for 13 minutes while the IMU's vibration
+    signature showed the scooter running, and heading × 0.87 m/s closes N2 → surfacing fix
+    to 31 m over 596 m. The diver's position froze on screen with no warning.
+
+  Heading was healthy throughout (|B| steady 51-55 µT). A waypoint snap at 13:37:54 was
+  undone within a second by the next burst. The one current hold taken during the fault
+  logged 65.534 m/s. Full analysis in `docs/current-observations.md`, 2026-11-21.
+
+  *Firmware — agreed 2026-11-21:*
+  1. **Absurd flow speed is a flow error.** No DPV here exceeds ~1.5 m/s; anything over
+     ~2.5 m/s is a fault, not a speed. Don't integrate it. Raise a flow error on the
+     display so the diver knows the EP is no longer trustworthy.
+  2. **Flow zero while the motor runs → warning, after a 5 s grace.** The motor runs for
+     a moment before flow builds, so a zero only counts as a fault once the motor signature
+     has persisted ~5 s. Motor signature: 1 Hz |accel| sd separated cruise (0.035-0.045 g)
+     from stopped (0.015-0.018) on 11/21, but agreed with flow only 70% of the time while
+     maneuvering. On-device at 100 Hz it should do better; tune it against 11/21 and 11/13
+     before trusting it. Watch for false alarms from hard finning or surge. Pairs with the
+     Tier 3 "position has gone stale" item. It's a fault detector, so it doesn't reopen the
+     settled "no real-time motor signal" decision for speed cal.
+  3. **Log the raw pulse count in MID and HIGH.** Today only the 3 s EMA of speed is logged,
+     and it saturates, so the actual pulse rate during a fault is unrecoverable. It also
+     bypasses the 0.10 m/s DR gate, so every stationary moment becomes a current sample
+     (see Tier 3, "small water movement"). Append the field to the **end** of the binary
+     record and bump `record_size` in the header: `tools/decode_binlog.py` and dive-map's
+     `track-processor/tracklib/binlog.py` both read only the prefix they know and honor
+     `record_size`, so old decoders keep working. Update `log_record.h`, both decoders and
+     `tools/logrecord_test/` together.
+
+  4. **Edge-spacing filter in the ISR — built 2026-11-30, not yet flashed.** An edge
+     counts only if `FLOW_MIN_EDGE_GAP_US` (2 ms) has passed since the previous edge,
+     counted or not. Every edge restarts the timer, so sustained chatter above 500 Hz counts
+     as *nothing*: a chattering line now reads zero, which item 2 catches, instead of 65 m/s.
+     Real flow is ~27 Hz per m/s, so the cap is ~20x cruise. Rejected edges are counted
+     (`flow::getLastRejectedCount()` / `getTotalRejectedCount()`, on the serial `[FLOW]`
+     line). That's not network-readable yet, so **log the rejected count alongside the raw
+     pulse count in item 3.** Chatter slower than 500 Hz still gets through, so item 1 is
+     still needed.
+
+  The stretch goal of DR'ing on a nominal speed when the motor is on is a separate Tier 3
+  item: discuss before building.
+
+  *Root cause, diagnosed 2026-11-30: no pull-up anywhere on `FLOW_IN`, and the sensor
+  under-powered (below).* The nav board has no
+  resistors on J2, GPIO34 has no internal pulls, and the replacement sensor (whose lead colors
+  already didn't match the old one's) has an open-collector output with **no internal
+  pull-up**. Scoped on the bench without a pull-up, the output was a clean square wave
+  tracking impeller speed, so the sensor isn't flooded or dead. But:
+  - **Falling edges were sharp and rising edges were RC curves taking milliseconds** (one long
+    pulse rose to ~1.5 V, then crept to ~1.8 V over ~100 ms). The transistor sinks hard, but
+    nothing sources current: the "high" is leakage loaded by the analyzer's ~1 MΩ input. It
+    settled at 1.8 V on one run and 2.2 V on another, both below the ESP32's 2.5 V VIH spec.
+    A slow edge crawling through the threshold picks up noise and fires several RISING
+    interrupts (the bursts). A high that never reaches the threshold reads as dead zero.
+    Moisture moves a floating node like this easily, which is probably why it only showed up
+    on 11/21, after working on 10/24, 10/30 and 11/08.
+  - **Idle high vs idle low is rotor position, not a pull problem.** Whether the line idles
+    low or high depends on where the magnet stopped. Both runs were the same waveform.
+
+  **Fix confirmed on the bench:** a **5k** from signal to **3.3V** (not 5V: GPIO34 isn't
+  5V-tolerant; open collector doesn't care which rail). Rise is now ~0.5 µs to 2.0 V and
+  ~2-3 µs to 2.4-2.5 V, fall ~100 ns. Blowing on the impeller went from 5-digit m/min to
+  plausible 3-digit m/min.
+
+  **Confirmed 2026-11-30: the sensor is under-powered, not damaged.** It's rated **5-24 V**
+  (product listing), and the prototype feeds it straight from VBAT (3.0-4.2 V). At 3.8 V its
+  output stays partly on and sinks ~100 µA when it should be off (3.3 V → 2.8 V across the
+  5k). At 5.2 V the off-state high is a clean 3.3 V. With a 10k the under-powered high would
+  sit at ~2.3 V, below VIH, so the 5k is what makes the prototype work at all. The
+  under-voltage also fits the 11/21 timing, worse as the battery sagged: first burst 27 min
+  after descent, recurring from 49 min to the end. There's no battery voltage in the log to
+  confirm it.
+
+  **The next rev (3 boards, already fabbed) feeds J2 from 3V3**, which is further below 5 V.
+  The Feather's USB pin is not a fix: it's VBUS, live only with a cable plugged in. Options:
+  - **A flow sensor rated down to ~3 V** (preferred). It works on both revs: 3V3 on the new
+    board, 3.0-4.2 V VBAT on the prototype. Check the output is open-collector with no
+    internal pull-up to its own V+, or on the prototype it could put up to 4.2 V on GPIO34.
+    It has to fit the potting mold/intake, and a new sensor means a new K: **reset the
+    speed-cal history** rather than averaging over the old sensor's entries.
+  - **Re-fit the current sensor with a 3 V-capable Hall switch** (e.g. TI DRV5023, 2.5-38 V,
+    open-drain) before potting. Same housing, impeller and K. Check the magnet still trips it
+    across the gap. First look inside for a series reverse-polarity diode: it would be part
+    of why it's rated 5 V.
+  - **A 5 V boost for the sensor (~15 mA).** Works with the current sensor but is bulky, and
+    its inductor has to stay clear of the IMU.
+
+  The new boards still need a pull-up on `FLOW_IN` (3.3 V, 2.2-4.7k) as a jumper.
+
+  *Board spin after that:* put the pull-up on the board, plus an optional ~1 nF to GND for
+  EMI, and make the flow supply match the sensor's rating. Don't rely on the sensor providing
+  a pull-up: replacement sensors vary (this one didn't even keep the lead colors). The first
+  sensor's 10-15 death (reverse polarity while hunting for the pinout) is a separate failure.
+
 ---
 
 ## Tier 2 — Trust the numbers
@@ -290,6 +396,59 @@ Features and UX with a design already thought through.
 
   *Needs:* explicit accumulated-error/confidence state in firmware — the existing
   GPS-fix-trust decay gate is a different thing.
+
+- [ ] **Measure small water movement: 1-2 m/min matters and nothing measures it reliably**
+
+  2 m/min cross-track over a 15-minute scoot is 30 m, enough to miss the reef. On 11/21 the
+  diver read "basically zero, perhaps 1-2 m/min" at two stops, and a clearly noticeable
+  (but not scooter-worthy) flow at a third. Today's tools:
+
+  - **GPS free drift**: good to ~0.01 m/s, but surface only, and the shallow water can be
+    decoupled from depth.
+  - **Current hold**: floor unknown. The documented 0.10 m/s "hard floor" was the DR gate
+    on the logged column; the hold reads flow upstream of it, and on 11/21 reported 0.016
+    and 0.023 m/s, matching the diver. Whether the impeller really turns at 1-2 m/min, or
+    those were stray edges, is unmeasured. **The impeller is direction-blind**, so a hold's
+    direction is wherever the diver pointed, and at 1-2 m/min the diver can't feel upstream.
+  - **DR closure between known points**: measures integrated drift with direction, after
+    the fact, if the truth points are good to ~10 m and the legs aren't parallel.
+
+  *Steps, cheapest first:*
+  1. **Find the impeller's stall speed.** Move the unit through still water at known slow
+     speeds (pool: 1 m per 30 s, 1 m per 60 s, ...) and count pulses. A day's work, and it
+     decides whether the hold is already the instrument.
+  2. **Raw pulse logging** (Tier 1 flow item, agreed). It bypasses the DR gate, so every
+     deco stop and every pause is a free magnitude sample.
+  3. **Direction.** Even a working impeller can't give it. Candidates: a firmware-timed
+     visual drift (release a sand puff or small neutral marker beside the scooter, point
+     the scooter along its drift, press start/stop as it passes nose and tail; the unit
+     records time and heading), or rotating the grounded scooter for the maximum reading.
+     That only works if the impeller is directional enough at these speeds.
+  4. **If the impeller stalls too high**, a different sensor: thermal (hot-film) or
+     ultrasonic transit-time can see cm/s. Real hardware lift, so only after steps 1-3 say
+     it's needed.
+
+- [ ] **Rough DR from "motor on" when flow fails — DISCUSS BEFORE BUILDING**
+
+  Stretch goal raised 2026-11-21. When the flow sensor faults, keep DR alive by detecting
+  motor-on from IMU vibration and integrating heading × a nominal speed (that run's own
+  average cruise flow speed before the fault). On 11/21 this reconstructed N2 → surfacing fix
+  to 31 m over 596 m (5%) offline, against a flow-derived EP that was 38 km off.
+
+  *Why it might be bad (for the discussion):*
+  - **False confidence.** A position that looks normal but is heading-only is the worst
+    failure mode for this product. It must look visibly degraded on the display, and
+    arguably show an error ellipse that grows.
+  - **The motor detector is 70% while maneuvering.** Fine for a straight transit, poor on
+    the reef (mark → N2 closed at 88 m on 11/21).
+  - **Nominal speed isn't constant**: scooter speed setting, battery sag, trim, towing a
+    buddy. A run's pre-fault average bakes in whatever it was doing then.
+  - **It can mask a dead sensor** long enough that the diver doesn't notice until the next
+    dive.
+
+  *Questions:* is a frozen EP plus a loud flow error safer than a degraded EP? Should it
+  engage automatically or by diver choice? What's the right indication on a 2-inch screen?
+  Does it ever feed the logged track, or only the display?
 
 - [ ] **Targeted heading resampling still means manual transcription**
 

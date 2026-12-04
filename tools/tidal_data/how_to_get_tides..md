@@ -1,0 +1,1 @@
+curl "https://api.openwaters.io/currents/events?latitude=47.5615&longitude=-122.4099&start=2021-11-20&end=2021-11-22"

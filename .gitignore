@@ -44,6 +44,8 @@ baseline cal jsons/**/*.csv
 
 # Per-machine PlatformIO config -- upload/monitor ports differ per dev box.
 platformio.ini
+# Bench tools that set no port, so their ini is source.
+!tools/flow_ratio/platformio.ini
 *.dsn
 tools/.lfsvenv/
 

@@ -1295,8 +1295,10 @@ void loop() {
     // --- Flow sensor debug at 4 Hz -----------------------------------------
     if (FLOW_LOG_ENABLE && (nowMs - lastFlowLogMs >= FLOW_LOG_INTERVAL_MS)) {
         lastFlowLogMs = nowMs;
-        Serial.printf("[FLOW] pulses=%u  freq=%.2f Hz  raw=%.4f lpm  speed=%.4f m/s\n",
+        Serial.printf("[FLOW] pulses=%u  rejected=%u (total %u)  freq=%.2f Hz  raw=%.4f lpm  speed=%.4f m/s\n",
                       flow::getLastPulseCount(),
+                      flow::getLastRejectedCount(),
+                      flow::getTotalRejectedCount(),
                       flow::getFrequency_hz(),
                       flow::getFlowRate_lpm(),
                       flow::getSpeed_ms());

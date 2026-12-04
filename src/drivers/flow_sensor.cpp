@@ -1,23 +1,36 @@
 #include <Arduino.h>
 #include "flow_sensor.h"
 #include "../board_pins.h"
+#include "../config.h"
 
 namespace flow {
 
 static FlowConfig gConfig;
 
-// ISR-shared pulse counter (volatile for ISR safety)
+// ISR-shared pulse counters (volatile for ISR safety)
 static volatile uint32_t gPulseCount = 0;
+static volatile uint32_t gRejectedCount = 0;  // edges dropped by the spacing filter
+static volatile uint32_t gLastEdgeMicros = 0;
 
 // Snapshot values computed by update()
 static float gFrequency_hz = 0.0f;
 static float gFlowRate_lpm = 0.0f;       // instantaneous
 static float gFlowRateAvg_lpm = 0.0f;    // EMA-smoothed
 static uint32_t gLastPulses = 0;
+static uint32_t gLastRejected = 0;
+static uint32_t gTotalRejected = 0;
 static uint32_t gLastUpdateMicros = 0;
 
+// See FLOW_MIN_EDGE_GAP_US: the gap is measured from the previous edge whether or not
+// it was counted, so chatter keeps restarting the timer and never counts.
 static void IRAM_ATTR onPulse() {
-  gPulseCount++;
+  uint32_t now = micros();
+  if (now - gLastEdgeMicros >= FLOW_MIN_EDGE_GAP_US) {
+    gPulseCount++;
+  } else {
+    gRejectedCount++;
+  }
+  gLastEdgeMicros = now;
 }
 
 void init(const FlowConfig& cfg) {
@@ -35,7 +48,9 @@ void update() {
   // Atomically grab and reset pulse count
   noInterrupts();
   uint32_t pulses = gPulseCount;
+  uint32_t rejected = gRejectedCount;
   gPulseCount = 0;
+  gRejectedCount = 0;
   interrupts();
 
   uint32_t now = micros();
@@ -56,6 +71,8 @@ void update() {
     }
   }
   gLastPulses = pulses;
+  gLastRejected = rejected;
+  gTotalRejected += rejected;
 }
 
 float getFrequency_hz() {
@@ -78,6 +95,14 @@ float getSpeed_ms() {
 
 uint32_t getLastPulseCount() {
   return gLastPulses;
+}
+
+uint32_t getLastRejectedCount() {
+  return gLastRejected;
+}
+
+uint32_t getTotalRejectedCount() {
+  return gTotalRejected;
 }
 
 }  // namespace flow

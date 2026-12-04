@@ -16,6 +16,14 @@ constexpr float FLOW_CROSS_SECTION_M2 = 0.002f;  // Intake cross-section area (m
 // Flow speed averaging
 constexpr float FLOW_AVG_PERIOD_S = 3.0f;    // EMA time constant (seconds) — smooths out momentary spikes
 
+// Edge-spacing filter. A rising edge counts only if the line has been quiet (no edge,
+// counted or not) for at least this long before it. Every edge restarts the quiet timer,
+// so ringing on a real edge counts once, and sustained chatter faster than 1/gap counts
+// as nothing: a failing sensor reads zero instead of an absurd speed. The real signal is
+// ~27 Hz per m/s (~24 Hz at cruise), so 2 ms (500 Hz) leaves ~20x headroom over cruise
+// and still passes hand-spun / blown bench tests (~100-150 Hz).
+constexpr uint32_t FLOW_MIN_EDGE_GAP_US = 2000;
+
 // Minimum flow speed for dead-reckoning integration.
 // Flow readings below this are treated as stationary; position is not updated.
 // Only applies when GPS speed is not available — GPS truth updates are unaffected.

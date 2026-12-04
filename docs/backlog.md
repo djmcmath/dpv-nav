@@ -68,17 +68,67 @@ Silent loss. The diver gets no error, just bad data later.
   `gyro_cal_backup` / `speed_cal_backup`, ~line 46). Dive Map needs a matching kind/key.
   `reloadCalibrationFiles()` already reloads mag_temp, so an installed file hot-applies.
 
-- [ ] **Forgetting to stop logging silently defers the whole dive**
+- [ ] **Logging is manual at both ends: forget to start and the dive is gone, forget to stop and it doesn't upload**
 
-  `log_sync` deliberately skips the log file currently open for writing — a partial upload
-  and the finished file are different bytes, so the server can't dedupe them and the
-  assembler sees two overlapping runs of one dive. That makes "stop logging, *then* turn on
-  WiFi" load-bearing, and getting it backwards means the dive just doesn't upload until
-  some later pass.
+  *Parked 2026-11-16 until the first two beta testers have dived with it.* The question is
+  whether they actually fall into either trap, or just hate toggling it as much as the
+  builder does. Both have software/UX backgrounds, so ask for their ideas before building
+  any of this.
 
-  *Wanted fix is UX, not a smarter uploader:* prompt on the unit — "you've been out of the
-  water a while, stop logging?" All three signals are already on the nav board (`depth::`,
-  GPS fix quality in `NavPacket`, DR position). Not designed yet.
+  **Forgetting to stop.** `log_sync` deliberately skips the log file currently open for
+  writing — a partial upload and the finished file are different bytes, so the server can't
+  dedupe them and the assembler sees two overlapping runs of one dive. That makes "stop
+  logging, *then* turn on WiFi" load-bearing, and getting it backwards means the dive just
+  doesn't upload until some later pass.
+
+  **Forgetting to start.** There's no output at all: no track, no record of where the diver
+  went. The level is saved to NVS and restored at boot (`nav_main.cpp`, the
+  `nvsState.log_level` restore), so "forgot to turn it on" mostly means "turned it OFF last
+  time and it stayed off". And the forgetting-to-stop workaround above is exactly what tells
+  the diver to turn it OFF. **The two traps are one problem**: the upload process leaves
+  the unit set to skip the next dive.
+
+  **Cost of logging everything is small.** A LOW row is ~140 bytes, so a 79-minute dive
+  is ~440 KB (`tools/logs/20260912 Harpoon with current.csv`). While parked on the beach the
+  idle gate keeps one row a minute, ~8 KB/hour. The binding limit is the 768 KiB partition:
+  ~1.5 dives of headroom. Boot cleanup already evicts non-dive logs first.
+
+  **A wet trigger isn't needed.** The idle gate (`util/log_idle.h`) already keeps a
+  heartbeat fix while parked and goes back to full rate the moment the unit is deeper than
+  1 m, moving, or more than 15 m from where it went quiet. A surface transit to the buoy
+  logs at full rate, and so does drifting off a buoy in current. That surface data is worth
+  having as a surface-current measurement; dive mode is too deep a trigger (much of
+  2026-11-13's distance was above 3 m). Sensing "wet" directly is the hard version anyway:
+  at 0.3 m the pressure change is small next to barometric drift, and there's no
+  conductivity sensor. Movement is the better trigger, and it's already built.
+
+  **Candidate design, not committed:** LOW on by default, plus automatic file rotation.
+  - Once the idle gate has held ~10 min after a stretch of activity (moving or diving),
+    close the file and open a fresh one. The closed file can upload; `log_sync` picks it up
+    on the next network join.
+  - Also rotate right away if WiFi joins while idle, so getting back to the car with the
+    hotspot on uploads the dive without a press.
+  - That removes both manual steps, and the "you've been out of the water a while, stop
+    logging?" prompt this item used to propose isn't needed. Prompt-only stays the fallback
+    if testers want logging to stay explicit.
+
+  **Prerequisites and open questions:**
+  1. *What counts as a dive.* `isNonDiveLog` uses depth only. A surface-only buoy run would
+     be evicted first and might be ignored server-side; it should be "moved or dived".
+  2. *Space.* "Nothing frees space for a log once it is open" (Tier 4) becomes a
+     prerequisite: a second dive before an upload can overflow and drop rows silently.
+  3. *OFF and HIGH last one power-cycle only*, reverting to LOW at boot. OFF stays useful
+     for bench work; HIGH is ungated, so if it persisted it would fill the partition on the
+     beach. MID can keep persisting for diagnostic runs.
+  4. *Surface intervals split into separate files.* Two dives with a 20-minute break become
+     two files. Probably right, but check it against dive-map's inbox regrouping and the
+     shared-`upload_id` trap. The alternative is one file per power-on, with the server
+     splitting it into dives.
+  5. *Is there any real case for OFF beyond the bench?* Loaner units and privacy came up,
+     but dive-map's visibility controls already cover those. Nothing convincing yet.
+
+  All the signals are already on the nav board (`depth::`, GPS fix quality, flow speed, DR
+  position, the idle gate's state).
 
 - [ ] **The cal OFFLINE screen promises nothing is lost, then nothing retries** *(half done)*
 

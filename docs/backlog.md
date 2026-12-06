@@ -459,6 +459,51 @@ Nothing is lost, but something is unverified, unvalidated, or invisible when it 
   next occurrence is recognized rather than re-investigated — and `tern.local` will now
   say whether the sensor was answering at all.
 
+- [ ] **The log clock drifts and GPS never corrects it**
+
+  On 2026-12-05 (`tools/logs/20261205-001.csv`) `local_time` ran **~95 s ahead** of the
+  sonar logger, whose clock was set from a phone at boot that morning. Two independent
+  measurements agree: the water exit (sonar 12:52:55, nav depth reaching −0.1 m at 12:54:30)
+  and the sonar's surface echo, which lines up with nav depth on the descent and the ascent
+  only at a +95 s shift (`sonar/data/quicklook_2026-12-05-bomber/marks_navclock.png`).
+  Before that correction the two logs disagreed about what the sonar was seeing.
+
+  *Mechanism (code-read, not yet bench-confirmed):* `nav_main.cpp` sets the clock from GPS
+  UTC **once per boot, and only if `time(nullptr) < 1700000000`**. POWER_OFF is
+  `esp_deep_sleep_start()`, and the ESP32 keeps its system time through deep sleep on the
+  RTC slow clock, which drifts far more than the main crystal. So after the first-ever
+  sync the clock always looks valid, and GPS never touches it again. The only thing that
+  re-anchors it is NTP, which runs only when the unit joins a known WiFi network
+  (`wifi_manager.cpp` `startNtp()`). Between home WiFi sessions it free-runs. Which side
+  was wrong isn't proven, but the phone is NTP-disciplined and this path has no correction.
+
+  *Why it matters:* every cross-device comparison needs the logs on a common clock: sonar
+  contacts against the nav track, diver marks, cameras, a buddy's unit. On this dive the
+  offset turned a real surface echo into an apparent mystery, and it would have put sonar
+  contacts ~95 s (~70 m at cruise) from where the diver was. The target is ~1 s, so the
+  two logs can be overlaid without fitting an offset first.
+
+  *Wanted:*
+  - Re-sync from GPS on every fix acquisition (first fix in a file, first after surfacing)
+    whenever it disagrees by more than ~2 s, not once per boot and not gated on "looks
+    unset". NMEA UTC is whole seconds and arrives a few hundred ms after the fix, which is
+    within the target.
+  - Don't step the clock silently inside an open log. A backward step makes `local_time`
+    non-monotonic. Either step only before a file opens (the surface fix usually comes
+    first), or write the step (old, new, delta) into the log so ingest can see it.
+  - Log the measured correction (`[GPS] Clock corrected by +N s`) and expose the last
+    correction and its age on `tern.local`. Then the drift rate becomes data rather than a
+    guess, and a unit that hasn't had a fix in weeks is visible.
+
+  *Confirm first (cheap):* leave the unit in POWER_OFF for a few days without WiFi, power
+  it up outdoors, and compare its clock to a phone before and after the first fix. If it's
+  already off by tens of seconds, the mechanism is confirmed and the re-sync is the fix.
+
+  *The other half (sonar repo):* the sonar takes its epoch from the phone only when its web
+  page is loaded (`/api/sync`). It worked on 12-05 but was missing on 12-03, when Start was
+  pressed from a stale page. Both units need a trustworthy clock for the overlay to be
+  automatic.
+
 ---
 
 ## Tier 3 — Build it out

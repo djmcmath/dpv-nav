@@ -67,6 +67,33 @@ step-by-step procedure, what to expect at each stage, and how to verify the resu
 [../docs/dev-calibration-guide.md](../docs/dev-calibration-guide.md) is the engineering
 companion: file formats, gate constants, frame conventions and these tools.
 
+## flow_fault_recon.py
+
+Rebuilds a dive track when the flow sensor misbehaved but heading was good. This is
+forensics for one broken dive, not a second correction engine: normal correction is
+Divemap's (below). Standard library only.
+
+```bash
+python flow_fault_recon.py logs/20261205-recon.json              # writes 20261205-recon.{csv,geojson}
+python flow_fault_recon.py logs/20261205-recon.json --no-drift   # compare without the drift term
+python flow_fault_recon.py logs/20261205-recon.json --local 240  # change the speed window
+```
+
+What it does:
+
+1. It undoes the logged speed's EMA to recover the raw pulse rate.
+2. It keeps the believable readings (3–25 Hz) and treats near-zero as stopped.
+3. It replaces chatter (≥ 25 Hz) with a fitted speed: one constant, or with `--local`, a
+   multiplier on the median trusted reading nearby.
+4. It least-squares the result against the dive's control points: GPS, waypoint snaps,
+   marks known to be the same place, and soft diver estimates.
+5. It pins the track to the hard points.
+
+The per-dive config is a small JSON kept next to the log (format in the script's
+docstring). The fit residuals it prints are the honest accuracy figure. A constant drift
+cancels out of the pinned track between two hard points, so the speed model is what
+moves the answer.
+
 ## Track assembly and correction — moved to Divemap
 
 `correct_track.py`, `assemble_track.py` and their tests now live in the Divemap

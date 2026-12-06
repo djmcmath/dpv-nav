@@ -285,6 +285,41 @@ Silent loss. The diver gets no error, just bad data later.
   a pull-up: replacement sensors vary (this one didn't even keep the lead colors). The first
   sensor's 10-15 death (reverse polarity while hunting for the pinout) is a separate failure.
 
+- [ ] **Record whether the motor is running, from the IMU**
+
+  When the flow sensor fails, the log can't say when the scooter was running, so the track
+  is lost with it. The IMU can't measure speed, but it should be able to tell **running
+  from not running**, and that is what a broken-flow dive needs. With a run/stop record,
+  heading, the fixes and the diver's speed setting rebuild the track. Without one, someone
+  has to reconstruct it from memory. Two items also depend on it: the flow-fault warning
+  above (item 2) and Tier 3's "Rough DR from motor on".
+
+  - **2026-11-21 worked, roughly.** The 1 Hz |accel| scatter separated cruise
+    (0.035–0.045 g) from stopped (0.015–0.018 g), but agreed with flow only 70% of the time
+    while maneuvering. Heading × 0.87 m/s while "on" closed the return to 31 m over 596 m.
+  - **2026-12-05 didn't work at all.** Rolling |accel| sd, per-axis sd, gyro magnitude,
+    heading rate and pitch/roll sd all overlapped completely across trusted-flow cruise,
+    chatter and the 7 m stop. The track was rebuilt with `tools/flow_fault_recon.py` from
+    the flow signal's own state, the fixes, and the diver remembering which stops were real
+    and that the last 2.5 min was a scoot to the beach.
+
+  The log holds one instantaneous IMU sample per second. That aliases motor vibration
+  instead of measuring it, which is why 1 Hz analysis is unreliable. The nav loop runs at
+  100 Hz, so:
+
+  1. Compute a vibration metric on the device over each 1 s window, e.g. the RMS of
+     high-passed |accel| and gyro.
+  2. Log it in MID/HIGH, appended to the binary record alongside the raw pulse count
+     (item 3 above; same `record_size` rule, both decoders, `logrecord_test`). That alone
+     makes a broken dive recoverable after the fact, even before any threshold exists.
+  3. Tune a run/stop threshold against stretches where flow was healthy (12/05's
+     trusted-flow stretches count), then log the decided state too.
+
+  Watch finning and surge for false "running". It is a state, not a speed: the fitted speed
+  on 12/05 was 0.89 × the nearby trusted flow, so speed has to come from flow history or the
+  diver's setting. It doesn't reopen the settled "no real-time motor signal" decision for
+  speed cal.
+
 ---
 
 ## Tier 2 — Trust the numbers

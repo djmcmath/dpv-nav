@@ -641,13 +641,22 @@ Features and UX with a design already thought through.
 - [ ] **Magnetic declination is a hard-coded constant**
 
   `DEFAULT_DECLINATION_DEG` in `config.h` (positive = East) is baked in at build time.
-  14.7°E suits Lake Washington (its comment still says southern Oregon). A unit taken
+  14.7°E suits Lake Washington. A unit taken
   anywhere else shows MAG headings and MAG target bearings off by the difference. Wanted: look
   it up from lat/lon. Options: a public geomagnetic API (NOAA's calculator needs a key),
   computed on dive-map and synced like the cal, or the World Magnetic Model (WMM) evaluated on
   the device from the last good GPS fix, which works offline. The value would live in NVS and
   update at the surface. The WMM option needs no network, which suits a unit that is often
   offline.
+
+  Since 2026-12-10 dive-map shows magnetic bearings by default, from WMM2025 at today's date.
+  That puts a second declination next to the unit's. WMM gives 14.84°E on Lake Washington today
+  (14.90 at Edmonds), against the fixed 14.7. 0.14° is negligible for steering, but whole-degree
+  rounding means the map and the unit's MAG mode will sometimes disagree by 1° on the same
+  bearing, and a diver who notices will wonder which one to trust. WMM also drifts about −0.1°/yr
+  here, so the gap grows: about 0.4° by 2029. dive-map's WMM (the `magvar` npm package, verified
+  against NOAA's test values) makes the "computed on dive-map and synced" option cheap. Whatever
+  the unit ends up using, it should match the map.
 
 - [ ] **Mounted cal: do the tilted rows earn their time?**
 

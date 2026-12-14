@@ -379,7 +379,7 @@ What would make it useful diagnostically:
 
 ### Plan
 
-Log at **HIGH** for the whole dive: same 1 Hz and same 77-byte record as MID, but no idle
+Log at **HIGH** for the whole dive: same 1 Hz and same binary record as MID, but no idle
 gate. At MID a surface free drift (shallow, zero flow, <15 m drift) drops to one row a
 minute after 60 s, leaving no way to reject a bad fix.
 

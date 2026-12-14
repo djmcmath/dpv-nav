@@ -5,7 +5,8 @@
 // run.sh then runs the decoder and diffs. The expected CSV is derived here
 // from the packed integers and the scales written out below as literals, so
 // a scale changed in log_record.h without the decoder following fails either
-// the scale checks in this file or the diff.
+// the scale checks in this file or the diff. Version 1 logs can no longer be
+// packed here; run.sh checks them against a real one, v1_high.bin.
 //   see tools/logrecord_test/run.sh
 #include "../../src/util/log_record.h"
 
@@ -60,12 +61,12 @@ static std::string expectedRow(const LogRecord& r) {
     }
     s += "," + num(r.depth, 0.01, 2, LOG_NAN_I16) + "," + num(r.water_temp, 0.01, 2, LOG_NAN_I16);
     struct { const int16_t* v; double scale; } vecs[] = {
-        {r.mag_raw, 0.01}, {r.accel_raw, 0.0005}, {r.gyro_raw, 0.001},
-        {r.mag_cal, 0.01}, {r.accel_cal, 0.0005}, {r.gyro_cal, 0.001}};
+        {r.mag_raw, 0.01}, {r.accel_raw, 0.0005}, {r.gyro_raw, 0.001}, {r.mag_cal, 0.01}};
     for (const auto& v : vecs)
         for (int i = 0; i < 3; i++) s += "," + num(v.v[i], v.scale, 3, LOG_NAN_I16);
     s += "," + num(r.pitch, 0.01, 2, LOG_NAN_I16) + "," + num(r.roll, 0.01, 2, LOG_NAN_I16);
     s += "," + num(r.mag_temp, 0.01, 2, LOG_NAN_I16);
+    s += "," + std::to_string(r.flow_pulses) + "," + std::to_string(r.flow_rejected);
     return s;
 }
 
@@ -82,9 +83,8 @@ static LogData typical() {
     d.accel_raw = {0.003f, -0.272f, -0.950f};
     d.gyro_raw  = {0.055f, -0.083f, -0.038f};
     d.mag_cal   = {-10.892f, -12.204f, 53.912f};
-    d.accel_cal = {-0.003f, -0.270f, -0.963f};
-    d.gyro_cal  = {-0.000f, 0.002f, 0.006f};
     d.pitch_deg = -0.19f;     d.roll_deg = 15.17f;
+    d.flow_pulses_total = 48213;  d.flow_rejected_total = 7;
     return d;
 }
 
@@ -94,8 +94,8 @@ int main(int argc, char** argv) {
     printf("layout\n");
     check(offsetof(LogRecord, depth) == LOG_RECORD_DEPTH_OFFSET, "LOG_RECORD_DEPTH_OFFSET points at depth");
     LogFileHeader h = makeLogFileHeader(3);
-    check(memcmp(h.magic, "TLOG", 4) == 0 && h.version == 1 && h.level == 3, "header identifies the file");
-    check(h.header_size == 16 && h.record_size == 77, "header carries its own sizes");
+    check(memcmp(h.magic, "TLOG", 4) == 0 && h.version == 2 && h.level == 3, "header identifies the file");
+    check(h.header_size == 16 && h.record_size == 73, "header carries its own sizes");
 
     printf("scales match the decoder's\n");
     near(LOG_SCALE_DEG, 0.01, 1e-9, "LOG_SCALE_DEG");      near(LOG_SCALE_SPEED, 0.001, 1e-9, "LOG_SCALE_SPEED");
@@ -122,11 +122,11 @@ int main(int argc, char** argv) {
     // Accel and gyro are stored at (a divisor of) the step the CSV printed, so
     // nothing the CSV carried is lost.
     near(r.accel_raw[1] * 0.0005, d.accel_raw.y, 1e-6, "accel_raw.y exact to 3 places");
-    near(r.accel_cal[2] * 0.0005, d.accel_cal.z, 1e-6, "accel_cal.z exact to 3 places");
     near(r.gyro_raw[1] * 0.001, d.gyro_raw.y, 1e-6, "gyro_raw.y exact to 3 places");
     near(r.pitch * 0.01, d.pitch_deg, 0.005, "pitch");
     near(r.roll * 0.01, d.roll_deg, 0.005, "roll");
     check(r.gps_satellites == 11, "satellites");
+    check(r.flow_pulses == 48213 && r.flow_rejected == 7, "flow counts are stored exactly");
     check(!(r.flags & LOG_FLAG_GPS_SPEED), "flow speed flag");
 
     printf("edge cases\n");
@@ -164,13 +164,15 @@ int main(int argc, char** argv) {
     {
         LogData e = typical();          // saturation never lands on a NaN marker
         e.timestamp_ms = 0xFFFFFFF0u;
-        e.mag_raw = {400.0f, -400.0f, 0.0f};  e.gyro_cal = {35.0f, -35.0f, 0.0f};
+        e.mag_raw = {400.0f, -400.0f, 0.0f};  e.gyro_raw = {35.0f, -35.0f, 0.0f};
+        e.flow_pulses_total = 0xFFFFFFFFu;    e.flow_rejected_total = 0xFFFFFFFFu;
         e.heading_deg = 359.99f; e.speed_ms = 99.0f; e.gps_hdop = 99.9f; e.gps_satellites = 255;
         e.depth_m = 150.0f; e.roll_deg = -180.0f; e.pitch_deg = 90.0f;
         e.lat = -89.9999999f; e.lon = 179.9999999f; e.pos_x_m = -3.0e9f;
         LogRecord x = packLogRecord(e, 4102444799u);
         check(x.mag_raw[0] == 32767 && x.mag_raw[1] == -32767, "mag saturates short of the NaN marker");
-        check(x.gyro_cal[0] == 32767 && x.gyro_cal[1] == -32767, "gyro saturates short of the NaN marker");
+        check(x.gyro_raw[0] == 32767 && x.gyro_raw[1] == -32767, "gyro saturates short of the NaN marker");
+        check(x.flow_pulses == 0xFFFFFFFFu, "flow counts use the full uint32 (no NaN marker)");
         check(x.speed == 65534, "speed saturates short of the NaN marker");
         check(x.pos_x == -INT32_MAX, "position saturates short of the NaN marker");
         check(x.gps_hdop == 255, "hdop saturates");
@@ -188,8 +190,7 @@ int main(int argc, char** argv) {
           "gps_satellites,gps_hdop,depth_m,water_temp_c,"
           "mag_x_raw,mag_y_raw,mag_z_raw,accel_x_raw,accel_y_raw,accel_z_raw,"
           "gyro_x_raw,gyro_y_raw,gyro_z_raw,mag_x_cal,mag_y_cal,mag_z_cal,"
-          "accel_x_cal,accel_y_cal,accel_z_cal,gyro_x_cal,gyro_y_cal,gyro_z_cal,"
-          "pitch_deg,roll_deg,mag_temp_c\n", csv);
+          "pitch_deg,roll_deg,mag_temp_c,flow_pulses_total,flow_rejected_total\n", csv);
     for (const auto& x : recs) {
         fwrite(&x, sizeof(x), 1, bin);
         fprintf(csv, "%s\n", expectedRow(x).c_str());

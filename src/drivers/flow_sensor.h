@@ -32,6 +32,10 @@ float getSpeed_ms();
 // Pulse count since last update — useful for debug
 uint32_t getLastPulseCount();
 
+// Pulses counted since boot. Wraps at 2^32; MID/HIGH logs carry it so a reader
+// can difference any two rows, however far apart the idle gate spaced them.
+uint32_t getTotalPulseCount();
+
 // Edges dropped by the edge-spacing filter (FLOW_MIN_EDGE_GAP_US) since the last
 // update, and since boot. A healthy sensor reads zero; nonzero means chatter on FLOW_IN.
 uint32_t getLastRejectedCount();

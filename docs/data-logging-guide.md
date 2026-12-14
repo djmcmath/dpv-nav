@@ -14,8 +14,8 @@ the selection.
 |---|---|---|---|---|---|---|
 | OFF | 0 | — | — | — | nothing is open | — |
 | LOW | 1 | `.csv` | 1 s | yes | timestamp, local time, heading, speed + source, position, lat/lon + source, GPS sats/HDOP, depth, water temp, `mag_temp_c` | ~103 B/row, ~360 KiB/hour |
-| MID | 2 | `.bin` | 1 s | yes | LOW's fields plus raw and calibrated mag/accel/gyro, pitch, roll | 77 B/row, ~270 KiB/hour |
-| HIGH | 3 | `.bin` | 1 s | no | same as MID | 77 B/row, ~270 KiB/hour |
+| MID | 2 | `.bin` | 1 s | yes | LOW's fields plus raw mag/accel/gyro, calibrated mag, pitch, roll, flow edge counts | 73 B/row, ~257 KiB/hour |
+| HIGH | 3 | `.bin` | 1 s | no | same as MID | 73 B/row, ~257 KiB/hour |
 
 MID and HIGH differ only in gating. Use MID to record a whole dive with every
 field; use HIGH on the bench, where a unit sitting still is the thing being
@@ -55,11 +55,13 @@ therefore spans one tick, never the idle gap.
 
 ### Binary logs (MID and HIGH)
 
-`/logs/YYYYMMDD-NNN.bin`: a 16-byte header, then fixed 77-byte records
+`/logs/YYYYMMDD-NNN.bin`: a 16-byte header, then fixed 73-byte records
 ([log_record.h](../src/util/log_record.h)). Values are scaled integers — accel and
 gyro at the step the old CSV printed, mag at 0.01 µT, finer than the sensor's own
 0.0146 µT step. As CSV these rows were ~240 bytes and filled the 768 KiB partition
-in under an hour; a two-hour HIGH log is now ~540 KiB.
+in under an hour; a two-hour HIGH log is now ~515 KiB. That has to fit, at the
+start of the dive, beside the config files, the 32 KiB prune floor and any cal sample
+CSV still on the unit (up to ~180 KB each) -- one leftover CSV and it only just does.
 
 The unit does no decoding. Download the file from `tern.local` and run:
 
@@ -68,13 +70,27 @@ python tools/decode_binlog.py 20261011-003.bin     # writes 20261011-003.csv
 ```
 
 The CSV has the columns the old HIGH log had, so existing scripts
-(`tools/circle_audit.py`, `tools/mag_temp_fit.py`) read it unchanged. **Binary logs
+(`tools/circle_audit.py`, `tools/mag_temp_fit.py`) read it unchanged, with two
+differences since record version 2 (after 0.7.27):
+
+- **No `accel_*_cal` / `gyro_*_cal`.** They were a fixed per-axis bias and scale of
+  the raw columns (`imu.cpp`), so they cost 12 bytes a row for nothing. Recompute
+  them from `accel_*_raw` / `gyro_*_raw` and `/accel_cal.json` / `/gyro_cal.json`.
+- **`flow_pulses_total` and `flow_rejected_total` come last**: the flow sensor's
+  edges since boot, counted and dropped by the 2 ms edge filter. Difference two rows
+  for a rate, so a gap from the idle gate loses nothing. A healthy sensor never
+  moves the rejected count.
+
+Version 1 logs (0.7.27 and earlier, 77-byte records) still decode, with their
+original columns. **Binary logs
 upload like CSV ones** (since 0.7.23), automatically and from the `tern.local`
 button. Dive Map's track processor decodes them itself, with a copy of
 `decode_binlog.py`, and keeps the magnetometer, accel, gyro and attitude columns in
 the assembled and corrected dive tracks. A record-layout change has to land in
 `log_record.h`, `tools/decode_binlog.py` *and* `dive-map/track-processor/tracklib/binlog.py`,
-and dive-map has to deploy before the firmware that writes it.
+and dive-map has to deploy before the firmware that writes it. (Fields only appended
+to the end of the record can skip that: every decoder already ignores what it
+doesn't know there. Anything else bumps `LOG_BIN_VERSION`.)
 `.csv` and `.bin` share one sequence number per date.
 
 **Nothing prunes while a log is open.** `cleanupOldLogs()` runs at boot only, and

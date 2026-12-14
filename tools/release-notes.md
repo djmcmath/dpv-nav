@@ -1,2 +1,1 @@
-- Improved filtering of speed data
-- Flow meter error checks and indication of faults
+- Flow meter logging counts in MED and HIGH

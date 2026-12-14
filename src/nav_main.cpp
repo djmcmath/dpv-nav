@@ -1141,10 +1141,10 @@ void loop() {
             ld.accel_raw     = accelRaw;
             ld.gyro_raw      = gyroRaw;
             ld.mag_cal       = mag;
-            ld.accel_cal     = accel;
-            ld.gyro_cal      = gyro;
             ld.pitch_deg     = pitchDeg;
             ld.roll_deg      = rollDeg;
+            ld.flow_pulses_total   = flow::getTotalPulseCount();
+            ld.flow_rejected_total = flow::getTotalRejectedCount();
             // Every level. Free: it is the value captured with this loop's
             // field read. NaN if no plausible reading yet — see logging.h.
             ld.mag_temp_c    = NAN;
@@ -1955,6 +1955,10 @@ static void finishCurrentHold(bool early) {
             // Same convention as a MARK row: the sensor fields are not sampled here,
             // and a zero die temperature would read as a real -25 degC offset.
             ld.mag_temp_c     = NAN;
+            // Unlike the IMU fields, the flow totals are cumulative, so a zero
+            // here would read as a counter reset.
+            ld.flow_pulses_total   = flow::getTotalPulseCount();
+            ld.flow_rejected_total = flow::getTotalRejectedCount();
             logging::logImmediate(ld);
         } else {
             Serial.println("[CURRENT] not logging — saved to " + String(CURRENT_FILE_PATH) + " only");
@@ -2156,6 +2160,10 @@ static void logMarkRow(const nav::Position& pos) {
     // a known wart), but a zero die temperature would read as a real -25 degC
     // offset, so say "missing" outright.
     ld.mag_temp_c     = NAN;
+    // Unlike the IMU fields, the flow totals are cumulative, so a zero
+    // here would read as a counter reset.
+    ld.flow_pulses_total   = flow::getTotalPulseCount();
+    ld.flow_rejected_total = flow::getTotalRejectedCount();
     logging::logImmediate(ld);
 }
 
@@ -2859,6 +2867,10 @@ static void handleDisplayCmd() {
                                 // sampled here, and a zero die temperature
                                 // would read as a real -25 degC.
                                 ld.mag_temp_c     = NAN;
+                                // Unlike the IMU fields, the flow totals are cumulative, so a zero
+                                // here would read as a counter reset.
+                                ld.flow_pulses_total   = flow::getTotalPulseCount();
+                                ld.flow_rejected_total = flow::getTotalRejectedCount();
                                 logging::logImmediate(ld);
                             }
                         } else {

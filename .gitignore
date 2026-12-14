@@ -51,6 +51,9 @@ tools/.lfsvenv/
 # Any CSV under tools/ is captured data, not source. The one exception is the
 # hardware ground-truth fixture replayed by tools/frame_fixture_check.py.
 tools/**/*.csv
+# A firmware-written v1 binary log and what the original decoder made of it
+!tools/logrecord_test/v1_high.bin
+!tools/logrecord_test/v1_high_expected.csv
 !tools/fixtures/frame_fixture.csv
 
 # Images and JSON under tools/ are script output (fits, plots, cal results), not

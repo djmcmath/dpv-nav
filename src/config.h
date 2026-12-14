@@ -96,8 +96,8 @@ constexpr uint32_t NVS_POS_SAVE_INTERVAL_MS = 30000;  // 30 seconds
 constexpr uint32_t LOG_LOW_INTERVAL_MS  = 1000;   // 1 entry per second (LOW level)
 constexpr uint32_t LOG_MID_INTERVAL_MS  = 1000;   // 1 entry per second (MID level)
 constexpr uint32_t LOG_HIGH_INTERVAL_MS = 1000;   // 1 entry per second (HIGH level)
-// MID and HIGH write the same 77-byte binary record (util/log_record.h):
-// ~270 KiB/hour, so a two-hour dive is ~540 KiB of the 768 KiB LittleFS
+// MID and HIGH write the same 73-byte binary record (util/log_record.h):
+// ~257 KiB/hour, so a two-hour dive is ~515 KiB of the 768 KiB LittleFS
 // partition (partitions_nav.csv). As CSV those rows were ~240 bytes and ran the
 // partition dry in under an hour. Nothing prunes while a log is open --
 // cleanupOldLogs() runs at boot only -- so that space has to be free at the start.

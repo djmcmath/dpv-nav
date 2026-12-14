@@ -18,6 +18,7 @@ static float gFlowRate_lpm = 0.0f;       // instantaneous
 static float gFlowRateAvg_lpm = 0.0f;    // EMA-smoothed
 static uint32_t gLastPulses = 0;
 static uint32_t gLastRejected = 0;
+static uint32_t gTotalPulses = 0;
 static uint32_t gTotalRejected = 0;
 static uint32_t gLastUpdateMicros = 0;
 
@@ -72,6 +73,7 @@ void update() {
   }
   gLastPulses = pulses;
   gLastRejected = rejected;
+  gTotalPulses += pulses;
   gTotalRejected += rejected;
 }
 
@@ -95,6 +97,10 @@ float getSpeed_ms() {
 
 uint32_t getLastPulseCount() {
   return gLastPulses;
+}
+
+uint32_t getTotalPulseCount() {
+  return gTotalPulses;
 }
 
 uint32_t getLastRejectedCount() {

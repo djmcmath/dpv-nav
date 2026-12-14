@@ -133,7 +133,7 @@ src/
 ├── util/                      # Utilities
 │   ├── logging.cpp/h          # Data logging to LittleFS (see log_names.h for the filename grammar)
 │   ├── log_names.h            # Dive-log filename grammar; pure C++ so tools/lognames_test/ can exercise it
-│   ├── log_record.h           # LogData + the 77-byte binary record MID/HIGH write. Pure C++, host-tested (tools/logrecord_test/)
+│   ├── log_record.h           # LogData + the 73-byte binary record MID/HIGH write (v2; v1 was 77). Pure C++, host-tested (tools/logrecord_test/)
 │   ├── log_idle.h             # Idle gate that thins LOW/MID to one row a minute on the surface. Pure C++, host-tested (tools/logidle_test/)
 │   ├── boot_log.cpp/h         # NVS-backed boot/crash history + active-log-path crash protection (see "Log rotation vs. a mid-dive brownout" below)
 │   ├── storage.cpp/h          # Calibration save/load (JSON)

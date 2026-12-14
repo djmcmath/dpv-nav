@@ -12,9 +12,10 @@
 // LOW stays CSV: it is the level divers run and the one that uploads itself.
 // MID and HIGH are diagnostics. As CSV their rows cost ~240 bytes, which filled
 // the 768 KiB partition in under an hour; as the fixed record below they cost
-// 77, so a two-hour dive is ~540 KiB. Decoding is deliberately not done on the
-// unit -- pull the .bin off tern.local and run tools/decode_binlog.py, which
-// writes the same columns the CSV had.
+// 73, so a two-hour dive is ~515 KiB -- which has to fit beside the config
+// files and a leftover cal sample CSV in the 768 KiB partition. Decoding is
+// deliberately not done on the unit -- pull the .bin off tern.local and run
+// tools/decode_binlog.py, which writes the same columns the CSV had.
 namespace logging {
 
 // All data needed for a log entry. Everything past mag_temp_c is ignored at LOW.
@@ -37,8 +38,14 @@ struct LogData {
     float   mag_temp_c;
     // MID/HIGH fields
     imu::Vec3f mag_raw, accel_raw, gyro_raw;
-    imu::Vec3f mag_cal, accel_cal, gyro_cal;
+    // Calibrated mag only: calibrated accel and gyro are a fixed per-axis bias
+    // and scale of the raw ones (imu.cpp), so logging them was paying for
+    // nothing. The cal is in /accel_cal.json and /gyro_cal.json.
+    imu::Vec3f mag_cal;
     float pitch_deg, roll_deg;
+    // Flow edges since boot: counted, and dropped by FLOW_MIN_EDGE_GAP_US. Raw
+    // counts for flow-sensor troubleshooting; difference two rows for a rate.
+    uint32_t flow_pulses_total, flow_rejected_total;
 };
 
 // ---------------------------------------------------------------------------
@@ -46,10 +53,18 @@ struct LogData {
 // Little-endian, packed. A file cut short by a brownout is valid up to its last
 // whole record. The decoder reads header_size and record_size from the header,
 // so a later version may grow either without breaking it.
+//
+// New fields go on the END of LogRecord and keep LOG_BIN_VERSION: every decoder
+// already reads the prefix it knows and skips the rest. Removing, reordering or
+// rescaling a field is what bumps the version -- and a deployed dive-map
+// refuses that file until it is updated, so it deploys first.
+//
+// Version 1 (fw up to 0.7.27, 77 bytes) also had accel_cal[3] and gyro_cal[3]
+// after mag_cal, and no flow counts. The decoders still read it.
 // ---------------------------------------------------------------------------
 
 static constexpr char    LOG_BIN_MAGIC[4] = {'T', 'L', 'O', 'G'};
-static constexpr uint8_t LOG_BIN_VERSION  = 1;
+static constexpr uint8_t LOG_BIN_VERSION  = 2;
 
 // Scale of each stored integer (value = integer * scale). The accel and gyro
 // steps equal what the CSV printed; the mag step is finer than the LIS3MDL's
@@ -110,16 +125,16 @@ struct LogRecord {
     int16_t  accel_raw[3];  // LOG_SCALE_ACCEL
     int16_t  gyro_raw[3];   // LOG_SCALE_GYRO
     int16_t  mag_cal[3];
-    int16_t  accel_cal[3];
-    int16_t  gyro_cal[3];
     int16_t  pitch;         // LOG_SCALE_DEG
     int16_t  roll;
     int16_t  mag_temp;      // LOG_SCALE_TEMP
+    uint32_t flow_pulses;   // edges since boot
+    uint32_t flow_rejected;
 };
 #pragma pack(pop)
 
 static_assert(sizeof(LogFileHeader) == 16, "LogFileHeader layout changed -- bump LOG_BIN_VERSION");
-static_assert(sizeof(LogRecord) == 77, "LogRecord layout changed -- bump LOG_BIN_VERSION");
+static_assert(sizeof(LogRecord) == 73, "LogRecord layout changed -- see the note above LOG_BIN_MAGIC");
 
 // Offset of `depth` in a record, for logging.cpp's dive/non-dive check.
 static constexpr size_t LOG_RECORD_DEPTH_OFFSET = 31;
@@ -192,11 +207,11 @@ inline LogRecord packLogRecord(const LogData& d, uint32_t local_s) {
     logQuantVec(d.accel_raw, LOG_SCALE_ACCEL, r.accel_raw);
     logQuantVec(d.gyro_raw,  LOG_SCALE_GYRO,  r.gyro_raw);
     logQuantVec(d.mag_cal,   LOG_SCALE_MAG,   r.mag_cal);
-    logQuantVec(d.accel_cal, LOG_SCALE_ACCEL, r.accel_cal);
-    logQuantVec(d.gyro_cal,  LOG_SCALE_GYRO,  r.gyro_cal);
     r.pitch    = logQuantI16(d.pitch_deg, LOG_SCALE_DEG);
     r.roll     = logQuantI16(d.roll_deg, LOG_SCALE_DEG);
     r.mag_temp = logQuantI16(d.mag_temp_c, LOG_SCALE_TEMP);
+    r.flow_pulses   = d.flow_pulses_total;
+    r.flow_rejected = d.flow_rejected_total;
     return r;
 }
 

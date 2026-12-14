@@ -1,5 +1,4 @@
 build/
-firmware/build/
 .pio/
 .claude/
 nul
@@ -53,6 +52,21 @@ tools/.lfsvenv/
 # hardware ground-truth fixture replayed by tools/frame_fixture_check.py.
 tools/**/*.csv
 !tools/fixtures/frame_fixture.csv
+
+# Images and JSON under tools/ are script output (fits, plots, cal results), not
+# source. The exceptions are what the host tests replay, saved tide predictions,
+# and the cal-screen mock's renders the guides use.
+tools/**/*.json
+tools/**/*.png
+tools/**/*.[jJ][pP][gG]
+tools/**/*.[jJ][pP][eE][gG]
+!tools/fixtures/frame_fixture_cal.json
+!tools/baseline_boot_test/fixtures/*.json
+!tools/tidal_data/*.json
+!tools/cal_screen_mock/png/*.png
+
+# Phone photos anywhere: convert to a resized JPEG before it goes in docs/ or images/.
+*.[hH][eE][iI][cC]
 
 # KiCad local churn: autosave backup zips, footprint cache, editor-session
 # lock artifacts. Never the source of truth, always regenerable.

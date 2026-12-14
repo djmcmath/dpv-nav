@@ -189,19 +189,30 @@ python mag_temp_fit.py "../baseline cal jsons/thermal testing/"{north,east,south
 
 See [../docs/mag-temperature-compensation.md](../docs/mag-temperature-compensation.md).
 
-## Future Tools
+## Other tools
 
-- **log_analyzer.py**: Parse and visualize LittleFS data logs
-- **heading_plotter.py**: Real-time heading visualization from serial output
-- **imu_diagnostic.py**: Sensor health check and noise analysis
+| Tool | What it's for |
+|---|---|
+| `fourier_fit.py` | Offline heading-cal fit from `hdg_samples.csv` → `hdg_fourier.json`, for a unit that had no WiFi at cal time. `--plot` writes `hdg_fourier_fit.png`. |
+| `decode_binlog.py` | Decodes a MID/HIGH `.bin` dive log to CSV (format in its docstring; checked by `logrecord_test/`). |
+| `pull_logs_usb.sh` + `lfs_extract.py` | Reads the nav board's LittleFS partition over USB and unpacks it into `logs/usb-<stamp>/`, for a unit that can't reach WiFi. Read-only. |
+| `publish_firmware.sh` | Builds and publishes an OTA release (nav + display) with `release-notes.md`. |
+| `png_to_bitmap.py` | Regenerates `src/drivers/logo_bitmap.h` from a PNG. |
+| `cal_screen_mock/` | JS re-drawing of the cal screens; renders the PNGs the guides use (its own README). |
+| `flow_ratio/` | Bench firmware for the old/new flowmeter K-factor ratio ([../docs/flowmeter-ratio-firmware.md](../docs/flowmeter-ratio-firmware.md)). |
+| `tidal_data/` | Saved openwaters current predictions for [../docs/current-observations.md](../docs/current-observations.md). |
 
-## Calibration gap-fill host tests
+`logs/` and `old csv/` are captured data, gitignored.
+
+## Host tests
 
 None of these need hardware or PlatformIO -- they host-compile the
 dependency-free parts of the firmware and drive them against the server's own
-Python. Run them after touching `src/util/mag_cal_orient.cpp`,
-`lib/dpvlink/dpvlink.cpp`, or `divemap/calibration-processor/callib/coverage.py`.
-The first and third need an interpreter with the calibration-processor's
+Python. They are regression tests, not one-offs: each compiles the real source,
+so run the relevant one after touching the code it names. The orientation ones
+matter after touching `src/util/mag_cal_orient.cpp`, `lib/dpvlink/dpvlink.cpp`,
+or `divemap/calibration-processor/callib/coverage.py`. `orient_equivalence.py` and
+`gapfill_chain_check.py` need an interpreter with the calibration-processor's
 requirements installed (they import `callib.coverage`, which uses numpy).
 
 | Script | Proves |
@@ -212,6 +223,9 @@ requirements installed (they import `callib.coverage`, which uses numpy).
 | `logidle_test/run.sh` | the idle gate that thins LOW/MID logs: each condition alone prevents idle, any one ends it on the same sample, GPS scatter does not, and the first minute after surfacing is still logged at full rate. |
 | `logrecord_test/run.sh` | packs binary MID/HIGH records with the real `log_record.h`, then checks `decode_binlog.py` reads back exactly what went in -- run it after touching either. |
 | `lognames_test/run.sh` | dive-log filenames parse as `YYYYMMDD-NNN.csv` or `.bin` (one shared sequence, so a second `.bin` cannot take the first one's name), name order equals age order (including the `"001.csv" > "00000000-001.csv"` case a plain string compare gets backwards), and no wipe or mid-day delete lets a new log inherit a deleted log's name -- the property `net/log_sync.cpp` keys uploads on. |
+| `level_gate_test/run.sh` | the 12-point heading cal's level gate (`src/util/level_gate.h`): when BTN2 may mark (level + still + settled). |
+| `statusled_test/run.sh` | the nav board's status LED (`src/util/status_led.h`): state priority, heartbeat, "fix logged". |
+| `cal_keys_test/run.sh` | the cal screens' softkeys (`src/util/cal_keys.h`): hold BTN1 to discard, BTN2 to advance, chords inert. |
 | `gapfill_chain_check.py` | a cell the *server* flags is the cell the *device* targets -- driven end to end through bin assignment, wire packing, and decode. |
 | `baseline_boot_test/run.sh` | The baseline live grid's bootstrap (`src/util/baseline_boot.h`), replayed over five real baseline uploads in `fixtures/`: lock point, re-bins, stored count, binning bias (to 0.1 uT) and every per-sample cell match dive-map's Python model (`calibration-processor/tools/baseline_bootstrap_replay.py --emit`); the cells shown agree with the server's own binning (85-90% exact, <=0.6% further than adjacent on good runs); a single-axis spin about a vertical or a horizontal axis never locks; a tumble does. Regenerate `fixtures/*.expected.csv` with `--emit` after changing the gate, the ceiling or the binning on either side. |
 

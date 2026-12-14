@@ -266,7 +266,7 @@ The system supports automatic calibration with persistence to LittleFS (flash st
 
 **Motor-On Heading Correction:**
 - The Fourier heading cal (above) is collected with the motor off (bench procedure). A running motor adds a roughly constant magnetic bias to heading, independent of heading angle or motor speed.
-- Run after Fourier cal: do a reciprocal-leg test on a known bearing with the motor running, or derive the offset automatically from a reciprocal-leg GPS run via `tools/correct_track.py`.
+- Run after Fourier cal: do a reciprocal-leg test on a known bearing with the motor running, or derive the offset automatically from a reciprocal-leg GPS run via dive-map's `track-processor/correct_track.py`.
 - Stored as a single value in `/motor_cal.json`: `{ "heading_offset_deg": -3.0 }`. Positive = compass reads low (add to get true heading); negative = compass reads high (subtract from indicated).
 - Loaded by `motor_cal::load()` at boot and on "Reload Cal Files" from the web page; applied on top of the Fourier-corrected heading (`headingDeg += heading_offset_deg`). Absent/invalid file → offset defaults to `0.0` (no correction).
 

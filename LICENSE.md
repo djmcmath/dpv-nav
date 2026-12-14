@@ -11,7 +11,7 @@ Tern DPV-Nav is **source-available**, not open source. Different parts of this r
 
 Where a file carries its own license header or SPDX identifier, that governs. Otherwise:
 
-- **PolyForm Noncommercial 1.0.0:** source code and build configuration: `src/`, `lib/`, `firmware/`, `build/`, the scripts and test harnesses in `tools/`, `platformio.ini`, `partitions_nav.csv`, and code samples in `docs/`.
+- **PolyForm Noncommercial 1.0.0:** source code and build configuration: `src/`, `lib/`, the scripts and test harnesses in `tools/`, `platformio.ini`, `partitions_nav.csv`, and code samples in `docs/`.
 - **CC BY-NC-SA 4.0:** `hardware/`, `docs/`, sample data and calibration files (the CSV and JSON files in `tools/` and `baseline cal jsons/`), and everything else not listed here.
 
 **Not covered by either license:**
